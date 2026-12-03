@@ -9,8 +9,8 @@
 - [CONFIRMED] 核心载体：一列连接不同世界的天空列车。
 - [CONFIRMED] 本轮制作三个世界：两个可玩世界、一个纯展示世界。
 - [CONFIRMED] 《桌面以下》作为其中一个站点保留；《梦境邮局》不纳入本项目。
-- [CONFIRMED] 团队采用新版抖音「造世界 AI 编辑器」。
-- [CONFIRMED] 一周内不做过多内容，优先做三个有辨识度、能串成完整旅程的世界。
+- [CONFIRMED] v2 重构已脱离抖音「造世界 AI 编辑器」，改为独立 Web 3D 架构（Three.js + TypeScript + Vite + React HUD + `three-mesh-bvh` + Web Audio）。
+- [CONFIRMED] 不追求无限扩张的开放世界，优先打磨三个有辨识度、情绪连贯、打开即可完整游玩的精品短篇旅程（目标 8–12 分钟）。
 
 ## 2. 一句话概念
 

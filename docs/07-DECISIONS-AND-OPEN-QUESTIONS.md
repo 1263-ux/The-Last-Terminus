@@ -15,8 +15,10 @@
 | D-007 | 世界 03 为云海尽头/最后一站，纯展示 | CONFIRMED |
 | D-008 | 《梦境邮局》退出本项目本轮范围 | CONFIRMED |
 | D-009 | 整体情绪温馨、治愈、唯美，可逐步加入神秘和感动 | CONFIRMED |
-| D-010 | 团队使用新版抖音造世界 AI 编辑器 | CONFIRMED |
-| D-011 | 一周制作，不追求大量世界和复杂系统 | CONFIRMED |
+| D-010 | 第一轮曾采用新版抖音造世界 AI 编辑器（已于 v2 重构中正式脱离，历史归档至 `archive/zaoshijie-sprint-v1/`） | SUPERSEDED |
+| D-011 | 第一轮一周冲刺结束；v2 改为分阶段垂直切片迭代，保留紧凑三世界旅程规模 | SUPERSEDED |
+| D-012 | v2 独立重构采用 Web 3D（Three.js + TypeScript + Vite + React HUD + three-mesh-bvh + Web Audio），完整保留三世界旅程并复用 7 个精选 GLB 资产 | CONFIRMED |
+| D-013 | 造世界时期所有报告、探针、任务包与证据打 tag `archive/zaoshijie-v1-final` 并归档至 `archive/zaoshijie-sprint-v1/`，根目录轻装重建 | CONFIRMED |
 
 ## 2. 重要设计提案（尚未锁定）
 

@@ -12,6 +12,8 @@
 6. `docs/04-JOURNEY-STRUCTURE.md`
 7. `docs/05-ART-AND-AUDIO.md`
 8. `docs/07-DECISIONS-AND-OPEN-QUESTIONS.md`
+9. `docs/STUDIO-WORKFLOW.md`（正式五阶段门禁与人机协同规范）
+10. `docs/CURRENT-MILESTONE.md`（当前一页纸迭代任务卡）
 
 `archive/zaoshijie-sprint-v1/` 仅作第一轮历史留档，不作为 v2 技术约束依据。
 

@@ -58,4 +58,7 @@ The-Last-Terminus/
 7. [旅程叙事与体验节奏](docs/04-JOURNEY-STRUCTURE.md)
 8. [统一美术与声音方向](docs/05-ART-AND-AUDIO.md)
 9. [决策记录与开放问题](docs/07-DECISIONS-AND-OPEN-QUESTIONS.md)
-10. [《桌面以下》源资产与设计参考](docs/reference/below-the-desk/README.md)
+10. [独立游戏落地工作流与组织体系（Studio Playbook）](docs/STUDIO-WORKFLOW.md)
+11. [当前里程碑一页纸任务卡](docs/CURRENT-MILESTONE.md)
+12. [Hero GLB 资产替换指南](docs/HERO-ASSET-PIPELINE.md)
+13. [《桌面以下》源资产与设计参考](docs/reference/below-the-desk/README.md)

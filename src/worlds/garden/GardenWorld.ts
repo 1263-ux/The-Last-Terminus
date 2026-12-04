@@ -8,6 +8,7 @@ import {
   createFloatingMotes,
   createSkyDome,
 } from '../../shaders/AtmosphereShaders';
+import { tryPlaceHeroGLB } from '../../core/HeroPlacement';
 
 /**
  * World 02: 失重花园 (Floating Garden)
@@ -35,6 +36,8 @@ export class GardenWorld implements GameWorld {
   private floatingCrystals: { mesh: THREE.Object3D; baseY: number; phase: number }[] = [];
   private keepsakeSeed: THREE.Group | null = null;
   private crownFlowerGroup: THREE.Group | null = null;
+  private fallbackIslandVisuals: THREE.Object3D[] = [];
+  private fallbackSignpostVisuals: THREE.Object3D[] = [];
 
   async mount(ctx: WorldContext): Promise<SpawnPoint> {
     this.ctx = ctx;
@@ -44,6 +47,8 @@ export class GardenWorld implements GameWorld {
 
     this.colliders = [];
     this.floatingCrystals = [];
+    this.fallbackIslandVisuals = [];
+    this.fallbackSignpostVisuals = [];
     this.vistaReached = ctx.journey.getSnapshot().flags.gardenVistaReached;
     this.reachedGreenhouse = this.vistaReached;
     this.entryWaitElapsed = 0;
@@ -54,13 +59,14 @@ export class GardenWorld implements GameWorld {
     ctx.controller.setSurfaceType('stone');
     ctx.cameraRig.setDistanceBounds(3.8, 12.5, 7.6);
 
-    // 1. Ethereal Mint-Lavender-Sky Atmosphere
+    // 1. Ethereal Sunlit Pastel-Sky 360 Panorama Atmosphere
     const sky = createSkyDome({
       topColor: '#355c87',
       midColor: '#7eb2d1',
       horizonColor: '#d9d4ee',
       sunColor: '#e8fff7',
       sunDirection: new THREE.Vector3(0.42, 0.52, -0.74),
+      panoramaUrl: './assets/skyboxes/garden-pastel-sky.jpg',
     });
     this.root.add(sky);
 
@@ -113,6 +119,9 @@ export class GardenWorld implements GameWorld {
     this.buildAscendingSpiralToCrown();
     this.buildCrownVistaAndDistantIslands();
     this.buildBackupFireflyCue();
+
+    // 3. Mount Tripo Studio Hero GLBs (Victorian Glass Conservatory, Floating Islands, Giant Lilies, Wisteria Gazebos)
+    await this.loadHeroAssets();
 
     ctx.controller.rebuildColliders(this.colliders);
 
@@ -170,6 +179,75 @@ export class GardenWorld implements GameWorld {
     };
   }
 
+  private async loadHeroAssets(): Promise<void> {
+    const islandSpecs: { pos: [number, number, number]; scale: number; rotY: number }[] = [
+      { pos: [0, 6.0 - 5.95 * 1.48, 18.0], scale: 1.48, rotY: Math.PI },
+      { pos: [0, 10.5 - 5.95 * 1.42, -18.5], scale: 1.42, rotY: 0.25 },
+      { pos: [-16.0, 7.6 - 5.95 * 1.05, -2.5], scale: 1.05, rotY: 1.2 },
+      { pos: [16.5, 8.8 - 5.95 * 1.1, -11.5], scale: 1.1, rotY: -0.9 },
+      { pos: [-19, 12.5 - 5.95 * 1.5, -52], scale: 1.5, rotY: 0.7 },
+      { pos: [15, 15.0 - 5.95 * 1.7, -64], scale: 1.7, rotY: 2.5 },
+    ];
+
+    const lilySpecs: { pos: [number, number, number]; scale: number; rotY: number }[] = [
+      { pos: [4.2, 5.9, 14.8], scale: 0.72, rotY: 0.6 },
+      { pos: [-4.6, 5.9, 15.2], scale: 0.65, rotY: -0.8 },
+      { pos: [4.8, 1.9, 4.4], scale: 0.8, rotY: 2.2 },
+      { pos: [-4.8, 1.9, -4.4], scale: 0.85, rotY: 0.9 },
+      { pos: [-5.1, 10.4, -15.8], scale: 0.78, rotY: 1.5 },
+      { pos: [5.0, 10.4, -19.5], scale: 0.82, rotY: -1.1 },
+    ];
+
+    await Promise.all([
+      tryPlaceHeroGLB(this.ctx, this.root, 'gardenGlassConservatory', {
+        position: [0, 10.45, -21.2],
+        rotationY: 0,
+        scale: 0.74,
+        fallbackToHide: this.crownFlowerGroup ?? undefined,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'gardenWisteriaGazebo', {
+        position: [-16.0, 7.5, -2.5],
+        rotationY: 0.6,
+        scale: 0.95,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'gardenWisteriaGazebo', {
+        position: [16.5, 8.7, -11.5],
+        rotationY: -0.8,
+        scale: 1.0,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [-4.4, 6.0, 20.5],
+        rotationY: 0.5,
+        scale: 0.9,
+        fallbackToHide: this.fallbackSignpostVisuals,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [4.2, 10.5, -16.8],
+        rotationY: -0.7,
+        scale: 0.9,
+      }),
+      ...islandSpecs.map((spec, idx) =>
+        tryPlaceHeroGLB(this.ctx, this.root, 'gardenFloatingIsland', {
+          position: spec.pos,
+          rotationY: spec.rotY,
+          scale: spec.scale,
+          fallbackToHide: idx === 0 ? this.fallbackIslandVisuals : undefined,
+        })
+      ),
+      ...lilySpecs.map((spec, idx) =>
+        tryPlaceHeroGLB(this.ctx, this.root, 'gardenGiantLily', {
+          position: spec.pos,
+          rotationY: spec.rotY,
+          scale: spec.scale,
+        }).then((obj) => {
+          if (obj) {
+            this.floatingCrystals.push({ mesh: obj, baseY: spec.pos[1], phase: idx * 1.1 });
+          }
+        })
+      ),
+    ]);
+  }
+
   private addMesh(mesh: THREE.Mesh, collide = true): THREE.Mesh {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -190,16 +268,18 @@ export class GardenWorld implements GameWorld {
     const topMat = new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.85 });
     const rockMat = new THREE.MeshStandardMaterial({ color: '#4c526b', roughness: 0.92 });
 
-    // Flat walkable grassy/moss top cylinder
+    // Flat walkable grassy/moss top cylinder (collider stays active; visual hides once sculpted island GLB loads)
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.55, 20), topMat);
     cap.position.set(x, topY - 0.275, z);
     this.addMesh(cap, true);
+    this.fallbackIslandVisuals.push(cap);
 
     // Sculpted inverted basalt cone underside
     const underside = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.94, depth, 9), rockMat);
     underside.rotation.x = Math.PI;
     underside.position.set(x, topY - 0.55 - depth * 0.5, z);
     this.addMesh(underside, false);
+    this.fallbackIslandVisuals.push(underside);
   }
 
   private buildEntryIslandAndBrokenBridge(): void {
@@ -211,6 +291,7 @@ export class GardenWorld implements GameWorld {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 10), brass);
     post.position.set(-4.4, 7.1, 20.5);
     this.addMesh(post, false);
+    this.fallbackSignpostVisuals.push(post);
 
     const orb = new THREE.Mesh(
       new THREE.SphereGeometry(0.16, 12, 12),
@@ -222,6 +303,7 @@ export class GardenWorld implements GameWorld {
     );
     orb.position.set(-4.4, 8.3, 20.5);
     this.addMesh(orb, false);
+    this.fallbackSignpostVisuals.push(orb);
 
     // Broken straight bridge extending toward the greenhouse (clearly snapped mid-air!)
     const stone = new THREE.MeshStandardMaterial({ color: '#c8d2de', roughness: 0.84 });
@@ -490,6 +572,7 @@ export class GardenWorld implements GameWorld {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.1, 10), brass);
     post.position.set(4.2, 11.55, -16.8);
     this.addMesh(post, false);
+    this.fallbackSignpostVisuals.push(post);
 
     // Distant floating horizon islands visible straight ahead (-Z) upon arriving at the Crown!
     const farIslands: [number, number, number, number, number, string][] = [

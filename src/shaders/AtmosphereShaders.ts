@@ -7,15 +7,19 @@ export interface SkyDomeOptions {
   sunColor: string;
   sunDirection: THREE.Vector3;
   radius?: number;
+  panoramaUrl?: string;
+  panoramaRotationY?: number;
+  panoramaTint?: string;
 }
 
 export function createSkyDome(opts: SkyDomeOptions): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(opts.radius ?? 260, 32, 24);
+  const geo = new THREE.SphereGeometry(opts.radius ?? 260, 48, 32);
   const sunDir = opts.sunDirection.clone().normalize();
 
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    fog: false,
     uniforms: {
       uTopColor: { value: new THREE.Color(opts.topColor) },
       uMidColor: { value: new THREE.Color(opts.midColor) },
@@ -55,9 +59,42 @@ export function createSkyDome(opts: SkyDomeOptions): THREE.Mesh {
     `,
   });
 
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh<THREE.SphereGeometry, THREE.Material>(geo, mat);
   mesh.name = 'SkyDome';
   mesh.renderOrder = -10;
+  if (opts.panoramaRotationY) {
+    mesh.rotation.y = opts.panoramaRotationY;
+  }
+
+  // Upgrade smoothly to our bespoke painterly 360 skybox texture if available
+  if (opts.panoramaUrl) {
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      opts.panoramaUrl,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+
+        const panoMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          color: new THREE.Color(opts.panoramaTint ?? '#ffffff'),
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+        });
+        mesh.material = panoMat;
+        mat.dispose();
+      },
+      undefined,
+      () => {
+        // Keep clean procedural sky dome fallback on network error
+      }
+    );
+  }
+
   return mesh;
 }
 

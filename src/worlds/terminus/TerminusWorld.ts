@@ -8,13 +8,14 @@ import {
   createFloatingMotes,
   createSkyDome,
 } from '../../shaders/AtmosphereShaders';
+import { tryPlaceHeroGLB } from '../../core/HeroPlacement';
 
 /**
  * World 03: 云海尽头（最后一站 / The Last Terminus）
  * Pure exhibition & emotional finale:
  * - Warm golden sunset / twilight slate sky & boundless rolling Cloud Sea
- * - Parked Sky Train silhouette alongside the stone arrival quay
- * - Grand Limestone Colonnade & Central Clocktower landmark
+ * - Real Tripo Vintage Sky Locomotive & Passenger Carriage parked alongside the arrival quay
+ * - Monumental Limestone Clocktower Archway, brass lamp colonnade, vintage benches & signpost
  * - Railway tracks vanishing into the golden clouds at the Cliff Overlook
  * - Distant glowing silhouettes of Desk World (amber lamp) & Floating Garden (mint islands)
  * - Restrained cinematic pullback & warm resolved ending chord upon reaching the Overlook
@@ -32,6 +33,9 @@ export class TerminusWorld implements GameWorld {
   private distantGardenGroup: THREE.Group | null = null;
   private endingTriggered = false;
   private cinematicActive = false;
+  private fallbackTrainGroup: THREE.Group | null = null;
+  private fallbackClocktowerMeshes: THREE.Object3D[] = [];
+  private fallbackLampMeshes: THREE.Object3D[] = [];
 
   async mount(ctx: WorldContext): Promise<SpawnPoint> {
     this.ctx = ctx;
@@ -40,6 +44,9 @@ export class TerminusWorld implements GameWorld {
     ctx.scene.add(this.root);
 
     this.colliders = [];
+    this.fallbackTrainGroup = null;
+    this.fallbackClocktowerMeshes = [];
+    this.fallbackLampMeshes = [];
     this.endingTriggered = ctx.journey.getSnapshot().flags.terminusEndingSeen;
     this.cinematicActive = false;
 
@@ -47,7 +54,7 @@ export class TerminusWorld implements GameWorld {
     ctx.controller.setSurfaceType('stone');
     ctx.cameraRig.setDistanceBounds(4.0, 14.0, 7.4);
 
-    // 1. Sunset Gold & Twilight Blue Sky + Boundless Golden Cloud Sea
+    // 1. Sunset Gold & Twilight Starry 360 Skybox + Boundless Golden Cloud Sea
     const sky = createSkyDome({
       topColor: '#1f2b4d',
       midColor: '#6d5b7b',
@@ -55,6 +62,8 @@ export class TerminusWorld implements GameWorld {
       sunColor: '#ffe3ab',
       sunDirection: new THREE.Vector3(0.0, 0.16, -0.98),
       radius: 320,
+      panoramaUrl: './assets/skyboxes/terminus-twilight-sea.jpg',
+      panoramaRotationY: Math.PI * 0.5,
     });
     this.root.add(sky);
 
@@ -104,6 +113,9 @@ export class TerminusWorld implements GameWorld {
     this.buildParkedSkyTrainExterior();
     this.buildGrandColonnadeAndClocktower();
     this.buildDistantWorldSilhouettes();
+
+    // 3. Mount Tripo Studio Hero GLBs (Sky Locomotive + Carriage, Clocktower Arch, Brass Lamps, Benches, Luggage, Cat)
+    await this.loadHeroAssets();
 
     ctx.controller.rebuildColliders(this.colliders);
 
@@ -162,6 +174,61 @@ export class TerminusWorld implements GameWorld {
       position: new THREE.Vector3(0, 0.3, 22.0),
       yaw: Math.PI, // Facing -Z straight down the golden sunset colonnade toward the Overlook
     };
+  }
+
+  private async loadHeroAssets(): Promise<void> {
+    const lampPosts: [number, number, number][] = [];
+    for (let lz = 20; lz >= -12; lz -= 8) {
+      lampPosts.push([-4.6, 0, lz], [4.6, 0, lz]);
+    }
+
+    await Promise.all([
+      tryPlaceHeroGLB(this.ctx, this.root, 'skyLocomotive', {
+        position: [-6.6, -0.18, 6.8],
+        rotationY: Math.PI,
+        scale: 1.0,
+        fallbackToHide: this.fallbackTrainGroup ?? undefined,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'skyPassengerCar', {
+        position: [-6.6, -0.18, 18.2],
+        rotationY: Math.PI / 2,
+        scale: 0.96,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'terminusClocktowerArch', {
+        position: [0, 0, -15.0],
+        rotationY: 0,
+        scale: 1.32,
+        fallbackToHide: this.fallbackClocktowerMeshes,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'terminusBenchSignpost', {
+        position: [3.85, 0, 10.6],
+        rotationY: -Math.PI / 2,
+        scale: 0.95,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'terminusBenchSignpost', {
+        position: [-4.1, 2.4, -27.2],
+        rotationY: 0.85,
+        scale: 0.95,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationLuggageCluster', {
+        position: [-3.85, 0, 21.0],
+        rotationY: 0.72,
+        scale: 0.85,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'heroOrangeCat', {
+        position: [2.2, 2.4, -31.2],
+        rotationY: Math.PI + 0.35,
+        scale: 1.08,
+      }),
+      ...lampPosts.map(([lx, ly, lz], idx) =>
+        tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+          position: [lx, ly, lz],
+          rotationY: lx < 0 ? Math.PI / 2 : -Math.PI / 2,
+          scale: 1.18,
+          fallbackToHide: idx === 0 ? this.fallbackLampMeshes : undefined,
+        })
+      ),
+    ]);
   }
 
   private addMesh(mesh: THREE.Mesh, collide = true): THREE.Mesh {
@@ -253,10 +320,12 @@ export class TerminusWorld implements GameWorld {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.6, 8), railMetal);
         pole.position.set(sx, 1.8, lz);
         this.addMesh(pole, false);
+        this.fallbackLampMeshes.push(pole);
 
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), lampGlow);
         globe.position.set(sx, 3.7, lz);
         this.addMesh(globe, false);
+        this.fallbackLampMeshes.push(globe);
       }
       const light = new THREE.PointLight('#ffc473', 4.0, 14, 1.5);
       light.position.set(0, 4.0, lz);
@@ -278,6 +347,7 @@ export class TerminusWorld implements GameWorld {
     const train = new THREE.Group();
     train.position.set(-6.6, 0, 18.0);
     this.root.add(train);
+    this.fallbackTrainGroup = train;
 
     // Passenger carriage
     const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.0, 14.0), bodyWood);
@@ -335,20 +405,23 @@ export class TerminusWorld implements GameWorld {
       this.addMesh(beam, false);
     }
 
-    // Monumental Central Open-Arch Clocktower at z = -15 (clockface framed through the colonnade!)
+    // Monumental Central Open-Arch Clocktower at z = -15 (colliders stay active, visuals swap to 12-terminus-clocktower-arch.glb)
     for (const sx of [-4.8, 4.8]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10.6, 2.1), stone);
       pier.position.set(sx, 5.3, -15.2);
       this.addMesh(pier, true);
+      this.fallbackClocktowerMeshes.push(pier);
     }
     const towerUpper = new THREE.Mesh(new THREE.BoxGeometry(11.0, 3.8, 2.3), stone);
     towerUpper.position.set(0, 8.9, -15.2);
     this.addMesh(towerUpper, false);
+    this.fallbackClocktowerMeshes.push(towerUpper);
 
     const spire = new THREE.Mesh(new THREE.ConeGeometry(2.5, 5.6, 4), stone);
     spire.rotation.y = Math.PI / 4;
     spire.position.set(0, 13.6, -15.2);
     this.addMesh(spire, false);
+    this.fallbackClocktowerMeshes.push(spire);
 
     // Giant glowing brass clock face clearly visible down the golden colonnade
     const face = new THREE.Mesh(
@@ -361,10 +434,12 @@ export class TerminusWorld implements GameWorld {
     );
     face.position.set(0, 8.9, -14.0);
     this.addMesh(face, false);
+    this.fallbackClocktowerMeshes.push(face);
 
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.13, 10, 32), brass);
     rim.position.set(0, 8.9, -13.99);
     this.addMesh(rim, false);
+    this.fallbackClocktowerMeshes.push(rim);
 
     const handPivot = new THREE.Group();
     handPivot.position.set(0, 8.9, -13.95);
@@ -376,6 +451,7 @@ export class TerminusWorld implements GameWorld {
     handPivot.add(hand);
     this.root.add(handPivot);
     this.clockHand = handPivot;
+    this.fallbackClocktowerMeshes.push(handPivot);
   }
 
   private buildDistantWorldSilhouettes(): void {

@@ -5,3 +5,6 @@ dist/
 .DS_Store
 Thumbs.db
 coverage/
+assets-src/incoming/
+assets-src/blender/tmp_batch/
+assets-src/blender/renders/

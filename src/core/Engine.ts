@@ -3,7 +3,13 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { AssetLoader } from './AssetLoader';
+import {
+  HERO_GLB_SLOTS,
+  SKYBOX_PANORAMAS,
+  getPreloadGlbsForWorld,
+} from './AssetCatalog';
 import { AudioManager } from './AudioManager';
 import { JourneyStateStore } from './JourneyState';
 import { GameWorld, WorldContext } from './WorldInterface';
@@ -26,6 +32,7 @@ export interface EngineCallbacks {
   onPlacementUIChange: (state: PlacementUIState | null) => void;
   onNarrativeNoteChange: (note: NarrativeNote | null) => void;
   onOpenJourneyMap: () => void;
+  onTogglePhotoMode?: () => void;
   onStatsChange?: (stats: WorldRuntimeStats) => void;
 }
 
@@ -51,6 +58,8 @@ export class GameEngine {
   private statsAccum = 0;
   private switching = false;
   private disposed = false;
+  private openingCameraReleased = false;
+  private heroAvatarLoaded = false;
 
   private input: ControllerInput = {
     forward: false,
@@ -84,6 +93,14 @@ export class GameEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
+    // Warm studio IBL so brass, glass, ceramic, and wood PBR materials reflect light richly
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    this.scene.environmentIntensity = 0.62;
+    envScene.dispose();
+    pmrem.dispose();
+
     this.assetLoader.setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
 
     this.cameraRig = new CameraRig(width / height);
@@ -91,6 +108,15 @@ export class GameEngine {
 
     this.controller = new ThirdPersonController(this.audio);
     this.interactions.setListener(callbacks.onInteractableChange);
+
+    // Hot-swap rigged Hero Traveler GLB automatically if registered in AssetCatalog
+    if (HERO_GLB_SLOTS.heroTraveler) {
+      void this.controller.avatar
+        .attachHeroGLB(this.assetLoader, HERO_GLB_SLOTS.heroTraveler)
+        .then((ok) => {
+          this.heroAvatarLoaded = ok;
+        });
+    }
 
     // Post-processing: crisp render + gentle warm bloom for lamps & glowing windows
     this.composer = new EffectComposer(this.renderer);
@@ -130,6 +156,23 @@ export class GameEngine {
 
       const started = this.journey.getSnapshot().started;
       this.controller.setEnabled(started && !this.inputBlockedByModal && !this.switching);
+
+      // Live opening diorama shot: gently drift camera framing the Sky Train interior & clouds
+      // before the player clicks "Board Train", then smoothly release straight behind the player
+      if (!started && this.activeWorld?.id === 'train' && !this.switching) {
+        const driftX = Math.sin(this.elapsed * 0.22) * 0.36;
+        const driftY = Math.cos(this.elapsed * 0.3) * 0.1;
+        this.cameraRig.setOverride({
+          position: new THREE.Vector3(0.55 + driftX, 1.92 + driftY, 4.45),
+          target: new THREE.Vector3(-0.22, 1.32, -2.2),
+          fov: 50,
+          lerpSpeed: 2.2,
+        });
+        this.openingCameraReleased = false;
+      } else if (started && !this.openingCameraReleased) {
+        this.cameraRig.setOverride(null);
+        this.openingCameraReleased = true;
+      }
 
       if (this.activeWorld) {
         this.controller.update(dt, this.input, this.cameraRig.getYaw(), this.elapsed);
@@ -192,6 +235,9 @@ export class GameEngine {
     this.interactions.clear();
     this.controller.setFallHandler(-20, null);
     this.loadedGlbs.clear();
+    if (this.heroAvatarLoaded && HERO_GLB_SLOTS.heroTraveler) {
+      this.loadedGlbs.add(HERO_GLB_SLOTS.heroTraveler.split('/').pop() ?? 'hero-traveler.glb');
+    }
     this.clearScene();
 
     // Re-attach player avatar
@@ -233,6 +279,20 @@ export class GameEngine {
       this.cameraRig.snapToTarget(spawn.position);
       this.journey.setCurrentWorld(targetId);
       this.audio.setWorldAmbience(targetId);
+
+      // Silently lazy-preload the next recommended station's assets in the background
+      const nextStation: WorldId =
+        targetId === 'train'
+          ? 'desk'
+          : targetId === 'desk'
+            ? 'garden'
+            : targetId === 'garden'
+              ? 'terminus'
+              : 'train';
+      this.assetLoader.preloadUrls([
+        SKYBOX_PANORAMAS[nextStation],
+        ...getPreloadGlbsForWorld(nextStation),
+      ]);
     } catch (err) {
       console.error('Failed to mount world:', targetId, err);
       this.callbacks.onToast(`场景加载遇到问题：${String(err)}`, 'info');
@@ -278,6 +338,14 @@ export class GameEngine {
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.code === 'KeyP') {
+      if (this.journey.getSnapshot().started && !this.switching && !this.inputBlockedByModal) {
+        e.preventDefault();
+        this.callbacks.onTogglePhotoMode?.();
+      }
+      return;
+    }
+
     if (e.code === 'KeyM' || e.code === 'Tab') {
       if (this.journey.getSnapshot().started && !this.switching) {
         e.preventDefault();

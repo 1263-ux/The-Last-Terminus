@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 export interface LoadedModelInfo {
   root: THREE.Group;
@@ -7,12 +8,19 @@ export interface LoadedModelInfo {
   box: THREE.Box3;
   meshCount: number;
   materialNames: string[];
+  animations: THREE.AnimationClip[];
 }
 
 export class AssetLoader {
   private loader = new GLTFLoader();
+  private textureLoader = new THREE.TextureLoader();
   private cache = new Map<string, Promise<GLTF>>();
+  private textureCache = new Map<string, Promise<THREE.Texture>>();
   private maxAnisotropy = 4;
+
+  constructor() {
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
+  }
 
   setMaxAnisotropy(value: number): void {
     this.maxAnisotropy = Math.max(1, Math.min(16, value));
@@ -32,6 +40,46 @@ export class AssetLoader {
       this.cache.set(url, pending);
     }
     return pending;
+  }
+
+  async loadTexture(url: string, options?: { srgb?: boolean }): Promise<THREE.Texture> {
+    let pending = this.textureCache.get(url);
+    if (!pending) {
+      pending = new Promise<THREE.Texture>((resolve, reject) => {
+        this.textureLoader.load(
+          url,
+          (tex) => {
+            tex.anisotropy = this.maxAnisotropy;
+            if (options?.srgb !== false) {
+              tex.colorSpace = THREE.SRGBColorSpace;
+            }
+            tex.needsUpdate = true;
+            resolve(tex);
+          },
+          undefined,
+          (err) => reject(err)
+        );
+      });
+      this.textureCache.set(url, pending);
+    }
+    return pending;
+  }
+
+  /**
+   * Fire-and-forget silent background preloading for the next station's GLBs
+   * during train transit so world transitions stay smooth and fast.
+   */
+  preloadUrls(urls: string[]): void {
+    for (const url of urls) {
+      if (!url) continue;
+      if (url.endsWith('.glb') || url.endsWith('.gltf')) {
+        void this.loadGLTF(url).catch(() => {
+          // Ignore silent preload failures; live mount handles fallback gracefully
+        });
+      } else {
+        void this.loadTexture(url).catch(() => {});
+      }
+    }
   }
 
   /**
@@ -110,6 +158,7 @@ export class AssetLoader {
       box,
       meshCount,
       materialNames: Array.from(materialNameSet),
+      animations: gltf.animations ?? [],
     };
   }
 }

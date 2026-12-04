@@ -8,6 +8,8 @@ import {
   createFloatingMotes,
   createSkyDome,
 } from '../../shaders/AtmosphereShaders';
+import { SKYBOX_PANORAMAS, TRAIN_JOURNEY_MAP_TEXTURE_URL } from '../../core/AssetCatalog';
+import { tryPlaceHeroGLB } from '../../core/HeroPlacement';
 
 /**
  * Shared Sky Train Carriage (Hub World):
@@ -27,6 +29,10 @@ export class TrainWorld implements GameWorld {
   private keepsakeMeshes: { id: string; obj: THREE.Object3D; light: THREE.PointLight }[] = [];
   private passingClouds: THREE.Group[] = [];
   private unsubscribeJourney: (() => void) | null = null;
+  private fallbackBoothVisuals: THREE.Object3D[] = [];
+  private fallbackCabinetMesh: THREE.Object3D | null = null;
+  private orangeCatRoot: THREE.Object3D | null = null;
+  private catPetTimer = 0;
 
   async mount(ctx: WorldContext): Promise<SpawnPoint> {
     this.ctx = ctx;
@@ -34,17 +40,24 @@ export class TrainWorld implements GameWorld {
     this.root.name = 'TrainWorldRoot';
     ctx.scene.add(this.root);
 
+    this.fallbackBoothVisuals = [];
+    this.fallbackCabinetMesh = null;
+    this.orangeCatRoot = null;
+    this.catPetTimer = 0;
+
     ctx.scene.fog = new THREE.FogExp2('#2e334a', 0.0085);
     ctx.controller.setSurfaceType('wood');
     ctx.cameraRig.setDistanceBounds(2.4, 5.6, 4.1);
 
-    // 1. Twilight Sky Dome & Animated Cloud Sea outside the windows
+    // 1. Custom 360 Golden-Clouds Painterly Sky Dome & Animated Cloud Sea outside the windows
     const sky = createSkyDome({
       topColor: '#1b2742',
       midColor: '#485272',
       horizonColor: '#e9ad74',
       sunColor: '#ffd496',
       sunDirection: new THREE.Vector3(0.75, 0.22, -0.62),
+      panoramaUrl: SKYBOX_PANORAMAS.train,
+      panoramaRotationY: Math.PI * 0.45,
     });
     this.root.add(sky);
 
@@ -99,6 +112,9 @@ export class TrainWorld implements GameWorld {
     this.buildAnomalousClock();
     this.buildDepartureDoor();
 
+    // 5. Mount Tripo Studio Hero GLBs (velvet booths, relic cabinet, orange cat, luggage, coupled locomotive & carriage)
+    await this.loadHeroAssets();
+
     // Register exact BVH colliders
     ctx.controller.rebuildColliders(colliders);
     ctx.controller.setFallHandler(-8, () => {
@@ -148,6 +164,20 @@ export class TrainWorld implements GameWorld {
     });
 
     ctx.interactions.register({
+      id: 'train-orange-cat',
+      label: '轻轻抚摸小橘猫',
+      hint: '它正蜷在窗边晒着云海夕阳',
+      position: new THREE.Vector3(-1.05, 0.6, 0.25),
+      radius: 2.0,
+      active: true,
+      onInteract: () => {
+        ctx.audio.playInteract();
+        this.catPetTimer = 1.25;
+        ctx.showToast('小橘猫舒服地呼噜起来，尾巴轻轻勾住了你的鞋尖。', 'warm');
+      },
+    });
+
+    ctx.interactions.register({
       id: 'train-departure-door',
       label: '走向车门 · 前往下一站',
       hint: '直接启程前往当前推荐站点',
@@ -165,6 +195,65 @@ export class TrainWorld implements GameWorld {
       position: new THREE.Vector3(0, 0.15, 3.2),
       yaw: Math.PI, // Facing -Z toward the map, keepsake shelf & front door
     };
+  }
+
+  private async loadHeroAssets(): Promise<void> {
+    await Promise.all([
+      tryPlaceHeroGLB(this.ctx, this.root, 'trainVelvetBooth', {
+        position: [-1.74, 0.0, 1.15],
+        rotationY: Math.PI / 2,
+        scale: 0.72,
+        fallbackToHide: this.fallbackBoothVisuals,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'trainVelvetBooth', {
+        position: [-1.74, 0.0, 3.55],
+        rotationY: Math.PI / 2,
+        scale: 0.72,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'trainVelvetBooth', {
+        position: [1.74, 0.0, 2.35],
+        rotationY: -Math.PI / 2,
+        scale: 0.75,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'trainRelicCabinet', {
+        position: [1.98, 0.0, -2.5],
+        rotationY: -Math.PI / 2,
+        scale: 0.85,
+        fallbackToHide: this.fallbackCabinetMesh ?? undefined,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'heroOrangeCat', {
+        position: [-1.05, 0.0, 0.25],
+        rotationY: 0.68,
+        scale: 1.05,
+      }).then((obj) => {
+        this.orangeCatRoot = obj;
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationLuggageCluster', {
+        position: [1.62, 0.0, 6.5],
+        rotationY: -0.58,
+        scale: 0.78,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [-2.25, 0.0, 7.65],
+        rotationY: 0.5,
+        scale: 0.85,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [2.25, 0.0, 7.65],
+        rotationY: -0.5,
+        scale: 0.85,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'skyLocomotive', {
+        position: [0, -0.55, -13.2],
+        rotationY: Math.PI,
+        scale: 1.0,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'skyPassengerCar', {
+        position: [0, -0.55, 16.5],
+        rotationY: Math.PI / 2,
+        scale: 0.96,
+      }),
+    ]);
   }
 
   private getRecommendedNextWorld(): WorldId {
@@ -282,21 +371,25 @@ export class TrainWorld implements GameWorld {
     }
 
     // Cozy velvet bench booths along the middle section (z = +0.5 to +4.2)
+    // Colliders remain active while procedural visuals hide cleanly once 05-train-velvet-booth.glb loads
     for (const side of [-1, 1]) {
       for (const bz of [1.2, 3.4]) {
         const seat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 1.35), velvet);
         seat.position.set(side * 2.05, 0.225, bz);
         addSolid(seat);
+        this.fallbackBoothVisuals.push(seat);
 
         const back = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.92, 1.35), woodWarm);
         back.position.set(side * 2.42, 0.62, bz);
         addSolid(back, false);
+        this.fallbackBoothVisuals.push(back);
       }
 
       // Small brass reading table between booths
       const table = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.68, 14), woodWarm);
       table.position.set(side * 2.02, 0.34, 2.3);
       addSolid(table);
+      this.fallbackBoothVisuals.push(table);
 
       // Tiny warm table lamp
       const lampGlobe = new THREE.Mesh(
@@ -310,6 +403,7 @@ export class TrainWorld implements GameWorld {
       );
       lampGlobe.position.set(side * 2.02, 0.82, 2.3);
       addSolid(lampGlobe, false);
+      this.fallbackBoothVisuals.push(lampGlobe);
     }
 
     // Three warm brass overhead pendant lanterns
@@ -357,9 +451,9 @@ export class TrainWorld implements GameWorld {
     const brass = new THREE.MeshStandardMaterial({ color: '#cfa356', metalness: 0.72, roughness: 0.3 });
     const parchment = new THREE.MeshStandardMaterial({
       color: '#eeddc0',
-      emissive: '#946531',
-      emissiveIntensity: 0.22,
-      roughness: 0.8,
+      emissive: '#6e4c24',
+      emissiveIntensity: 0.18,
+      roughness: 0.75,
     });
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.88, 0.82), wood);
@@ -379,7 +473,50 @@ export class TrainWorld implements GameWorld {
     frame.rotation.z = -0.18;
     this.root.add(frame);
 
-    // Three miniature glowing station nodes on the physical map table
+    // Cozy walnut gallery paneling backing the right wall section (z = -4.2 to -0.8) like the concept art
+    const galleryBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.15, 3.45), wood);
+    galleryBackWall.position.set(2.56, 2.02, -2.5);
+    galleryBackWall.receiveShadow = true;
+    this.root.add(galleryBackWall);
+
+    // Ornate wall-mounted vintage parchment Three-World Journey Map on the right gallery wall
+    const wallFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.24, 2.16), wood);
+    wallFrame.position.set(2.43, 2.04, -2.5);
+    wallFrame.castShadow = true;
+    this.root.add(wallFrame);
+
+    const wallTrim = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.14, 2.06), brass);
+    wallTrim.position.set(2.415, 2.04, -2.5);
+    this.root.add(wallTrim);
+
+    const wallMapMat = new THREE.MeshStandardMaterial({
+      color: '#f2e4c9',
+      emissive: '#4d351b',
+      emissiveIntensity: 0.16,
+      roughness: 0.72,
+    });
+    const wallMapCanvas = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 1.04), wallMapMat);
+    wallMapCanvas.position.set(2.36, 2.04, -2.5);
+    wallMapCanvas.rotation.y = -Math.PI / 2;
+    this.root.add(wallMapCanvas);
+
+    // Apply our bespoke hand-painted Three-World parchment cartography texture when loaded
+    void this.ctx.assetLoader
+      .loadTexture(TRAIN_JOURNEY_MAP_TEXTURE_URL)
+      .then((tex) => {
+        parchment.map = tex;
+        parchment.color.set('#ffffff');
+        parchment.needsUpdate = true;
+
+        wallMapMat.map = tex;
+        wallMapMat.color.set('#ffffff');
+        wallMapMat.needsUpdate = true;
+      })
+      .catch(() => {
+        // Keep warm cream parchment fallback
+      });
+
+    // Three miniature glowing station pins on the physical map table
     const colors = ['#e6a84f', '#7cd4b8', '#f5c689'];
     colors.forEach((col, i) => {
       const node = new THREE.Mesh(
@@ -395,7 +532,7 @@ export class TrainWorld implements GameWorld {
       this.root.add(node);
     });
 
-    const mapLight = new THREE.PointLight('#ffca78', 1.6, 3.5);
+    const mapLight = new THREE.PointLight('#ffca78', 1.6, 3.8);
     mapLight.position.set(-1.55, 1.4, -2.5);
     this.root.add(mapLight);
   }
@@ -410,6 +547,7 @@ export class TrainWorld implements GameWorld {
     cabinet.receiveShadow = true;
     this.root.add(cabinet);
     colliders.push(cabinet);
+    this.fallbackCabinetMesh = cabinet;
 
     const specs: { id: string; z: number; color: string; shape: 'map' | 'seed' | 'ticket' }[] = [
       { id: 'desk-map', z: -3.02, color: '#f0b860', shape: 'map' },
@@ -573,6 +711,20 @@ export class TrainWorld implements GameWorld {
       if (!item.obj.visible) continue;
       item.obj.rotation.y = elapsed * 0.75;
       item.obj.position.y = 1.15 + Math.sin(elapsed * 2.1 + item.obj.position.z) * 0.035;
+    }
+
+    // Living orange cat companion breathing & happy bounce when petted
+    if (this.orangeCatRoot) {
+      if (this.catPetTimer > 0) {
+        this.catPetTimer = Math.max(0, this.catPetTimer - dt);
+        const hop = Math.abs(Math.sin(this.catPetTimer * Math.PI * 3.0)) * 0.12;
+        this.orangeCatRoot.position.y = hop;
+        this.orangeCatRoot.scale.set(1.05, 1.05 + hop * 0.4, 1.05);
+      } else {
+        this.orangeCatRoot.position.y = 0;
+        const breathe = 1.05 + Math.sin(elapsed * 2.3) * 0.018;
+        this.orangeCatRoot.scale.set(1.05, breathe, 1.05);
+      }
     }
 
     // Outside cloud clusters glide steadily past the carriage windows

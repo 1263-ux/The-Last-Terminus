@@ -28,6 +28,8 @@ export const App: React.FC = () => {
   const [placementUI, setPlacementUI] = useState<PlacementUIState | null>(null);
   const [narrativeNote, setNarrativeNote] = useState<NarrativeNote | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [photoMode, setPhotoMode] = useState(false);
+  const [letterbox, setLetterbox] = useState(true);
   const [muted, setMuted] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone?: string } | null>(null);
   const [stats, setStats] = useState<WorldRuntimeStats | null>(null);
@@ -55,7 +57,11 @@ export const App: React.FC = () => {
       onToast: pushToast,
       onPlacementUIChange: setPlacementUI,
       onNarrativeNoteChange: setNarrativeNote,
-      onOpenJourneyMap: () => setMapOpen((prev) => !prev),
+      onOpenJourneyMap: () => {
+        setPhotoMode(false);
+        setMapOpen((prev) => !prev);
+      },
+      onTogglePhotoMode: () => setPhotoMode((prev) => !prev),
       onStatsChange: setStats,
     });
     engineRef.current = engine;
@@ -78,6 +84,7 @@ export const App: React.FC = () => {
         engine.controller.teleport(engine.controller.position.clone().set(x, y, z));
       },
       triggerInteract: () => engine.triggerInteraction(),
+      setPhotoMode: (on: boolean) => setPhotoMode(on),
     };
 
     return () => {
@@ -87,6 +94,20 @@ export const App: React.FC = () => {
       engineRef.current = null;
     };
   }, []);
+
+  // Esc exits photo mode, L toggles cinema letterbox while in photo mode
+  useEffect(() => {
+    if (!photoMode) return;
+    const onPhotoKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        setPhotoMode(false);
+      } else if (e.code === 'KeyL') {
+        setLetterbox((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onPhotoKey);
+    return () => window.removeEventListener('keydown', onPhotoKey);
+  }, [photoMode]);
 
   // Keep modal blocking synced with map / note / placement UI
   useEffect(() => {
@@ -147,25 +168,48 @@ export const App: React.FC = () => {
     <div className="app-root">
       <div ref={mountRef} className="canvas-host" />
 
-      {/* Title Screen */}
+      {/* Live Diorama Title Overlay (unobstructed 3D Sky Train window view) */}
       {snapshot && !snapshot.started && (
         <div className="title-overlay">
-          <div className="title-eyebrow">THE LAST TERMINUS · v2.0</div>
-          <h1 className="title-heading">天空列车的最后一站</h1>
-          <p className="title-tagline">
-            一列穿越不同尺度与空间法则的天空列车；一段从微缩书桌、失重花园走向云海尽头的温柔旅程。
-          </p>
-          <button className="btn-primary" onClick={handleBoardTrain}>
-            登上列车 · 启程
-          </button>
-          <div className="title-controls-hint">
-            WASD 移动 · 鼠标拖拽环视 · 空格跳跃 · E 交互 · M 旅程地图
+          <div className="title-card">
+            <div className="title-eyebrow">THE LAST TERMINUS · v2.0</div>
+            <h1 className="title-heading">天空列车的最后一站</h1>
+            <p className="title-tagline">
+              一列穿越不同尺度与空间法则的天空列车；一段从微缩书桌、失重花园走向云海尽头的温柔旅程。
+            </p>
+            <button className="btn-primary" onClick={handleBoardTrain}>
+              登上列车 · 启程
+            </button>
+            <div className="title-controls-hint">
+              WASD 移动 · 鼠标拖拽环视 · 空格跳跃 · E 交互 · M 地图 · P 留影
+            </div>
           </div>
         </div>
       )}
 
+      {/* Cinema Photo Mode Letterbox & Exit Pill */}
+      {snapshot?.started && photoMode && (
+        <>
+          {letterbox && (
+            <>
+              <div className="photo-letterbox-top" />
+              <div className="photo-letterbox-bottom" />
+            </>
+          )}
+          <div className="photo-mode-pill">
+            <span>绘本留影模式 · 拖拽环视 / 滚轮缩放</span>
+            <button className="photo-chip" onClick={() => setLetterbox((v) => !v)}>
+              {letterbox ? '画幅：2.35:1 (L)' : '画幅：全屏 (L)'}
+            </button>
+            <button className="photo-chip" onClick={() => setPhotoMode(false)}>
+              退出 (P / Esc)
+            </button>
+          </div>
+        </>
+      )}
+
       {/* Active Gameplay HUD */}
-      {snapshot && snapshot.started && (
+      {snapshot && snapshot.started && !photoMode && (
         <>
           <div className="hud-top">
             <div className="hud-location">
@@ -177,6 +221,9 @@ export const App: React.FC = () => {
             <div className="hud-actions">
               <button className="btn-secondary" onClick={() => setMapOpen(true)}>
                 旅程地图 (M)
+              </button>
+              <button className="btn-secondary" onClick={() => setPhotoMode(true)}>
+                绘本留影 (P)
               </button>
               <button className="btn-secondary" onClick={handleToggleMute}>
                 {muted ? '声音：静音' : '声音：开启'}
@@ -263,13 +310,13 @@ export const App: React.FC = () => {
           )}
 
           <div className="hud-controls-bar">
-            WASD 移动 · 拖拽鼠标旋转视角 · 滚轮缩放 · 空格跳跃 · E 交互 · M 旅程地图
+            WASD 移动 · 拖拽鼠标旋转视角 · 滚轮缩放 · 空格跳跃 · E 交互 · M 旅程地图 · P 留影
           </div>
         </>
       )}
 
       {/* Toast */}
-      {toast && (
+      {toast && !photoMode && (
         <div className={`toast-banner ${toast.tone === 'keepsake' ? 'keepsake' : ''}`}>
           {toast.text}
         </div>

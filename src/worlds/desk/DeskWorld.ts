@@ -7,6 +7,7 @@ import {
   createFloatingMotes,
   createSkyDome,
 } from '../../shaders/AtmosphereShaders';
+import { tryPlaceHeroGLB } from '../../core/HeroPlacement';
 
 /**
  * World 01: 书桌站《桌面以下》(Desk World)
@@ -51,6 +52,8 @@ export class DeskWorld implements GameWorld {
   private townLanternGlobes: THREE.MeshStandardMaterial[] = [];
   private windmillBlades: THREE.Group | null = null;
   private keepsakeVisual: THREE.Group | null = null;
+  private fallbackCaseRim: THREE.Object3D | null = null;
+  private fallbackSignpostMeshes: THREE.Object3D[] = [];
   private townGlowProgress = 0;
   private townArrivalTriggered = false;
 
@@ -100,13 +103,15 @@ export class DeskWorld implements GameWorld {
     ctx.controller.setSurfaceType('paper');
     ctx.cameraRig.setDistanceBounds(3.5, 11.5, 7.2);
 
-    // 1. Cozy Night-Window Sky & Warm Ambient + Lamp Key Light
+    // 1. Cozy Dusk Writer's Study 360 Panorama & Warm Ambient + Lamp Key Light
     const sky = createSkyDome({
       topColor: '#19263a',
       midColor: '#2c3d55',
       horizonColor: '#6d5446',
       sunColor: '#f5b762',
       sunDirection: new THREE.Vector3(-0.65, 0.38, -0.55),
+      panoramaUrl: './assets/skyboxes/desk-warm-study.jpg',
+      panoramaTint: '#d8cfc4',
     });
     this.root.add(sky);
 
@@ -297,10 +302,11 @@ export class DeskWorld implements GameWorld {
     // FAR BOOK PLATEAU (Pencil-Case Town ground: z = -3.8 to -22.0, top surface Y = 2.0)
     createBook(0, 0, -12.9, 26.5, this.plateauY, 18.2, coverWine, false);
 
-    // Deep-teal Pencil-Case Town outer rim/zipper framing the far horizon
+    // Deep-teal Pencil-Case Town outer rim/zipper framing the far horizon (hides once 07-desk-pencil-case-shell.glb loads)
     const caseRim = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.85, 0.9), coverTeal);
     caseRim.position.set(0, this.plateauY + 0.42, -21.6);
     this.addSolidMesh(caseRim, true);
+    this.fallbackCaseRim = caseRim;
 
     // ANTI-SOFT-LOCK RETURN STAIRS inside the chasm valley (hugging near book edge at x = -5.5)
     // Allows walking right back onto the Near Book Plateau if the player explores down in the valley
@@ -344,6 +350,7 @@ export class DeskWorld implements GameWorld {
   }
 
   private buildStationSignposts(): void {
+    this.fallbackSignpostMeshes = [];
     const brass = new THREE.MeshStandardMaterial({ color: '#d6a857', metalness: 0.72, roughness: 0.3 });
     const teal = new THREE.MeshStandardMaterial({ color: '#2b5553', roughness: 0.75 });
     const glow = new THREE.MeshStandardMaterial({
@@ -356,14 +363,17 @@ export class DeskWorld implements GameWorld {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 10), brass);
       post.position.set(x, y + 1.1, z);
       this.addSolidMesh(post, false);
+      this.fallbackSignpostMeshes.push(post);
 
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.48, 0.08), teal);
       board.position.set(x, y + 1.95, z);
       this.addSolidMesh(board, false);
+      this.fallbackSignpostMeshes.push(board);
 
       const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), glow);
       lantern.position.set(x, y + 2.38, z);
       this.addSolidMesh(lantern, false);
+      this.fallbackSignpostMeshes.push(lantern);
 
       const light = new THREE.PointLight('#ffbf69', 2.0, 6.5);
       light.position.set(x, y + 2.4, z);
@@ -714,6 +724,47 @@ export class DeskWorld implements GameWorld {
         }
       });
     }
+
+    // 7. Tripo Hero Assets amplifying miniature fairytale craft alongside the 7 curated Desk GLBs
+    await Promise.all([
+      tryPlaceHeroGLB(this.ctx, this.root, 'deskPencilCaseShell', {
+        position: [0, this.plateauY - 0.52, -18.2],
+        rotationY: 0,
+        scale: [1.55, 1.18, 1.05],
+        fallbackToHide: this.fallbackCaseRim ?? undefined,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'deskAntiqueBookStack', {
+        position: [-9.8, 0, 8.4],
+        rotationY: 0.48,
+        scale: 1.15,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'deskAntiqueBookStack', {
+        position: [12.4, 0, -4.6],
+        rotationY: -1.15,
+        scale: 1.25,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [-4.2, this.plateauY, 12.6],
+        rotationY: 0.4,
+        scale: 0.92,
+        fallbackToHide: this.fallbackSignpostMeshes,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationBrassLanternPost', {
+        position: [5.2, this.plateauY, -7.2],
+        rotationY: -0.6,
+        scale: 0.92,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'stationLuggageCluster', {
+        position: [-5.3, this.plateauY, 11.4],
+        rotationY: 0.55,
+        scale: 0.72,
+      }),
+      tryPlaceHeroGLB(this.ctx, this.root, 'heroOrangeCat', {
+        position: [-3.1, this.plateauY, 11.9],
+        rotationY: 2.6,
+        scale: 1.0,
+      }),
+    ]);
   }
 
   private collectWindowGlowMaterials(root: THREE.Object3D): void {

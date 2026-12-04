@@ -30,7 +30,7 @@ export async function tryPlaceHeroGLB(
 
   try {
     const info = await ctx.assetLoader.instantiateGLB(url, {
-      castShadow: opts.castShadow ?? true,
+      castShadow: opts.castShadow ?? false,
       receiveShadow: opts.receiveShadow ?? true,
       alignBottomToZero: opts.alignBottomToZero ?? true,
     });
@@ -54,6 +54,11 @@ export async function tryPlaceHeroGLB(
         ? opts.fallbackToHide
         : [opts.fallbackToHide];
       for (const fb of list) {
+        fb.traverse((node) => {
+          if (node instanceof THREE.Mesh && !node.userData.noCollide) {
+            node.userData.keepCollider = true;
+          }
+        });
         fb.visible = false;
       }
     }

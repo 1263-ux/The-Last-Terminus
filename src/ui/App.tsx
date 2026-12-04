@@ -85,6 +85,8 @@ export const App: React.FC = () => {
       },
       triggerInteract: () => engine.triggerInteraction(),
       setPhotoMode: (on: boolean) => setPhotoMode(on),
+      setPaused: (p: boolean) => engine.setPaused(p),
+      renderSingleFrame: () => engine.renderSingleFrame(),
     };
 
     return () => {

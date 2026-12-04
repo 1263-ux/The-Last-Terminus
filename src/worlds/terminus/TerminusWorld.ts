@@ -84,7 +84,7 @@ export class TerminusWorld implements GameWorld {
     const sunsetSun = new THREE.DirectionalLight('#ffc982', 2.1);
     sunsetSun.position.set(6, 14, -48);
     sunsetSun.castShadow = true;
-    sunsetSun.shadow.mapSize.set(2048, 2048);
+    sunsetSun.shadow.mapSize.set(1024, 1024);
     sunsetSun.shadow.camera.near = 4;
     sunsetSun.shadow.camera.far = 110;
     sunsetSun.shadow.camera.left = -28;

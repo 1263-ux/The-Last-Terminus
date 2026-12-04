@@ -97,7 +97,7 @@ export class ThirdPersonController {
       root.updateMatrixWorld(true);
       root.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
-        if (!obj.visible) return;
+        if (!obj.visible && !obj.userData.keepCollider) return;
         if (obj.userData.noCollide) return;
 
         const src = obj.geometry;

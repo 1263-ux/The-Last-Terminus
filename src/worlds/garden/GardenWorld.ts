@@ -87,7 +87,7 @@ export class GardenWorld implements GameWorld {
     const sun = new THREE.DirectionalLight('#f2fffb', 1.55);
     sun.position.set(16, 26, -14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 85;
     sun.shadow.camera.left = -30;

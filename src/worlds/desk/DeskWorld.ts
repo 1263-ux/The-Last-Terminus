@@ -122,7 +122,7 @@ export class DeskWorld implements GameWorld {
     const keyLight = new THREE.DirectionalLight('#ffd089', 1.85);
     keyLight.position.set(-14, 17, -4);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 65;
     keyLight.shadow.camera.left = -24;

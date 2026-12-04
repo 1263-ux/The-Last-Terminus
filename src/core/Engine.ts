@@ -58,6 +58,7 @@ export class GameEngine {
   private statsAccum = 0;
   private switching = false;
   private disposed = false;
+  private paused = false;
   private openingCameraReleased = false;
   private heroAvatarLoaded = false;
 
@@ -85,7 +86,7 @@ export class GameEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -111,10 +112,14 @@ export class GameEngine {
 
     // Hot-swap rigged Hero Traveler GLB automatically if registered in AssetCatalog
     if (HERO_GLB_SLOTS.heroTraveler) {
+      const heroUrl = HERO_GLB_SLOTS.heroTraveler;
       void this.controller.avatar
-        .attachHeroGLB(this.assetLoader, HERO_GLB_SLOTS.heroTraveler)
+        .attachHeroGLB(this.assetLoader, heroUrl)
         .then((ok) => {
           this.heroAvatarLoaded = ok;
+          if (ok) {
+            this.loadedGlbs.add(heroUrl.split('/').pop() ?? 'hero-traveler.glb');
+          }
         });
     }
 
@@ -136,6 +141,18 @@ export class GameEngine {
     this.worldFactories.set(id, factory);
   }
 
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused) {
+      this.lastTime = performance.now();
+    }
+  }
+
+  renderSingleFrame(): void {
+    this.cameraRig.update(0.016, this.controller.position);
+    this.composer.render();
+  }
+
   setModalBlocked(blocked: boolean): void {
     this.inputBlockedByModal = blocked;
     this.controller.setEnabled(!blocked && this.journey.getSnapshot().started);
@@ -149,6 +166,8 @@ export class GameEngine {
     const tick = (now: number) => {
       if (this.disposed) return;
       this.rafId = window.requestAnimationFrame(tick);
+
+      if (this.paused || document.hidden) return;
 
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
